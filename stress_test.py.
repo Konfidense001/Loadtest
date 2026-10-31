@@ -5,7 +5,7 @@ import sys
 
 # --- CONFIGURATION ---
 TARGET_URL = "https://portal.uniabuja.edu.ng/" # REPLACE WITH YOUR STAGING URL
-CONCURRENCY = 500        # Number of simultaneous connections
+CONCURRENCY = 50        # Number of simultaneous connections
 TOTAL_REQUESTS = 10000   # Total requests to send before stopping
 TIMEOUT = 5              # Seconds before a request times out
 
