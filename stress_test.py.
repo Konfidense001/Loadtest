@@ -1,0 +1,73 @@
+import asyncio
+import aiohttp
+import time
+import sys
+
+# --- CONFIGURATION ---
+TARGET_URL = "https://portal.uniabuja.edu.ng/" # REPLACE WITH YOUR STAGING URL
+CONCURRENCY = 500        # Number of simultaneous connections
+TOTAL_REQUESTS = 10000   # Total requests to send before stopping
+TIMEOUT = 5              # Seconds before a request times out
+
+# Stats tracking
+successful = 0
+failed = 0
+latencies = []
+start_time = time.time()
+
+async def fetch(session, semaphore):
+    global successful, failed
+    async with semaphore:
+        req_start = time.time()
+        try:
+            async with session.get(TARGET_URL, timeout=TIMEOUT) as response:
+                await response.read()
+                if response.status == 200:
+                    successful += 1
+                else:
+                    failed += 1
+                latencies.append(time.time() - req_start)
+        except Exception:
+            failed += 1
+
+async def monitor():
+    """Prints live stats every second."""
+    while True:
+        await asyncio.sleep(1)
+        elapsed = time.time() - start_time
+        req_sec = (successful + failed) / elapsed if elapsed > 0 else 0
+        avg_lat = sum(latencies) / len(latencies) if latencies else 0
+        print(f"\r[+] Sent: {successful + failed} | OK: {successful} | Fail: {failed} | RPS: {req_sec:.2f} | Avg Latency: {avg_lat:.2f}s", end="")
+
+async def main():
+    print(f"Starting stress test on {TARGET_URL}")
+    print(f"Concurrency: {CONCURRENCY} | Total Requests: {TOTAL_REQUESTS}\n")
+    
+    # Limit concurrent connections
+    semaphore = asyncio.Semaphore(CONCURRENCY)
+    
+    # TCPConnector with limit=0 removes the default 100 connection limit
+    connector = aiohttp.TCPConnector(limit=0, ssl=False)
+    
+    async with aiohttp.ClientSession(connector=connector) as session:
+        # Start the live monitor
+        monitor_task = asyncio.create_task(monitor())
+        
+        # Create all request tasks
+        tasks = [fetch(session, semaphore) for _ in range(TOTAL_REQUESTS)]
+        
+        # Run them all
+        await asyncio.gather(*tasks)
+        
+        monitor_task.cancel()
+        print("\n\n--- TEST COMPLETE ---")
+        print(f"Total Time: {time.time() - start_time:.2f}s")
+        print(f"Success: {successful}")
+        print(f"Failed: {failed}")
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print("\nTest stopped by user.")
+        sys.exit(0)
